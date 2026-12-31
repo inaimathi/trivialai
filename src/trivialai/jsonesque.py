@@ -211,7 +211,16 @@ class _JsonesqueParser:
             raise ValueError(f"Unterminated string starting at {start}")
 
     @staticmethod
-    def _unescape_py_string_content(content: str) -> str:
+    def _unicode_escape(content: str, i: int) -> int:
+        hx = content[i + 2 : i + 6]
+        if len(hx) != 4:
+            raise ValueError("Truncated \\uXXXX escape in string literal")
+        if any(c not in "0123456789abcdefABCDEF" for c in hx):
+            raise ValueError(f"Invalid unicode escape \\u{hx}")
+        return int(hx, 16)
+
+    @classmethod
+    def _unescape_py_string_content(cls, content: str) -> str:
         out: list[str] = []
         i = 0
         n = len(content)
@@ -267,13 +276,15 @@ class _JsonesqueParser:
                 continue
 
             if nxt == "u":
-                if i + 5 >= n:
-                    raise ValueError("Truncated \\uXXXX escape in string literal")
-                hx = content[i + 2 : i + 6]
-                if any(c not in "0123456789abcdefABCDEF" for c in hx):
-                    raise ValueError(f"Invalid unicode escape \\u{hx}")
-                out.append(chr(int(hx, 16)))
+                code = cls._unicode_escape(content, i)
                 i += 6
+                # JSON encodes non-BMP characters as two UTF-16 escapes.
+                if 0xD800 <= code <= 0xDBFF and content.startswith("\\u", i):
+                    low = cls._unicode_escape(content, i)
+                    if 0xDC00 <= low <= 0xDFFF:
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                        i += 6
+                out.append(chr(code))
                 continue
 
             if nxt == "U":
