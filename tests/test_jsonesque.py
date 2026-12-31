@@ -48,6 +48,10 @@ class TestJsonesque(unittest.TestCase):
         self.assertEqual(val, json.loads(text))
         self._dumps_roundtrip_json(val)
 
+    def test_unicode_surrogate_pairs(self):
+        text = r'["\ud83d\ude80", "\uD800\uDC00\uDBFF\uDFFF", "\ud83d\u0041", "\ude80"]'
+        self.assertEqual(self._loads(text), json.loads(text))
+
     # --- Python-ish primitives ------------------------------------------
 
     def test_python_bools_and_none(self):
